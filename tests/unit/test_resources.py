@@ -1,9 +1,11 @@
 import os
 import os.path
 import unittest
+from pathlib import Path
 
 from pyiron_snippets.resources import (
     ExecutableResolver,
+    ResolverChain,
     ResolverWarning,
     ResourceNotFound,
     ResourceResolver,
@@ -152,6 +154,39 @@ class TestResolvers(unittest.TestCase):
             expected_results,
             "Search with multiple glob patterns does not return all resources!",
         )
+
+    def test_resolver_type_checking(self):
+        """Resolvers should reject single paths and invalid argument types."""
+        with self.assertRaises(TypeError):
+            ResourceResolver(self.res1, "module1")
+        with self.assertRaises(TypeError):
+            ResourceResolver(Path(self.res1), "module1")
+        with self.assertRaises(TypeError):
+            ResourceResolver([123], "module1")
+        with self.assertRaises(TypeError):
+            ResourceResolver([self.res1], 123)
+        with self.assertRaises(TypeError):
+            ResourceResolver([self.res1], "module1", 123)
+
+        with self.assertRaises(TypeError):
+            ExecutableResolver(self.res1, "code1")
+        with self.assertRaises(TypeError):
+            ExecutableResolver(Path(self.res1), "code1")
+        with self.assertRaises(TypeError):
+            ExecutableResolver([self.res1], 123)
+        with self.assertRaises(TypeError):
+            ExecutableResolver([self.res1], "code1", module=123)
+        with self.assertRaises(TypeError):
+            ExecutableResolver([self.res1], "code1", suffix=123)
+
+        with self.assertRaises(TypeError):
+            ResolverChain(ResourceResolver([self.res1], "module1"), "not-a-resolver")
+
+        # Valid PathLike and generator inputs should still work
+        gen_res = ResourceResolver((Path(p) for p in [self.res1]), "module1")
+        self.assertEqual(len(gen_res.list()), 2)
+        # Re-iterating a resolver initialized from a generator must still yield results
+        self.assertEqual(len(gen_res.list()), 2)
 
 
 if __name__ == "__main__":
