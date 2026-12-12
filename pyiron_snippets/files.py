@@ -107,14 +107,24 @@ class DirectoryObject:
         self.path: Path = path
         self.create()
 
-    def __getstate__(self) -> object:
+    def __getstate__(self) -> dict:
         """Protect the directory from deletion when pickling."""
         self._protected = True
-        return self.path.__getstate__()
+        return self.__dict__.copy()
+
+    def __setstate__(self, state: dict | tuple) -> None:
+        """Restore the directory, including pickles made with the old Path state."""
+        if isinstance(state, tuple):
+            _, path_state = state
+            parts = path_state.get("_raw_paths", path_state.get("_parts"))
+            self.path = Path(*parts)
+            self._protected = True
+        else:
+            self.__dict__.update(state)
 
     def __del__(self) -> None:
         """Delete the directory on garbage collection unless protected."""
-        if not self._protected:
+        if not getattr(self, "_protected", True):
             self.delete(only_if_empty=False)
 
     def create(self) -> None:

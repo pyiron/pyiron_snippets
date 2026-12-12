@@ -3,6 +3,7 @@ import pickle
 import tarfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from pyiron_snippets.files import DirectoryObject
 
@@ -103,6 +104,36 @@ class TestFiles(unittest.TestCase):
         self.directory = DirectoryObject("something_else")
         self.assertTrue(Path("something").exists())
         self.directory = DirectoryObject("something")
+
+    def test_pickle_round_trip(self):
+        self.directory.dump("content", "file.txt")
+        self.directory.extra = "preserved"
+        for protocol in range(pickle.HIGHEST_PROTOCOL + 1):
+            with self.subTest(protocol=protocol):
+                restored = pickle.loads(pickle.dumps(self.directory, protocol=protocol))
+                self.assertEqual(restored.path, self.directory.path)
+                self.assertEqual(restored.extra, "preserved")
+                self.assertTrue(restored._protected)
+                self.assertEqual(restored.get_path("file.txt").read_text(), "content")
+                del restored
+                self.assertTrue(self.directory.file_exists("file.txt"))
+
+    def test_unpickle_legacy_path_state(self):
+        self.directory.dump("content", "file.txt")
+        legacy_states = (
+            self.directory.path.__getstate__(),
+            (None, {"_parts": list(self.directory.path.parts)}),
+        )
+        for state in legacy_states:
+            with self.subTest(state=state):
+                with patch.object(DirectoryObject, "__getstate__", return_value=state):
+                    data = pickle.dumps(self.directory)
+                restored = pickle.loads(data)
+                self.assertEqual(restored.path, self.directory.path)
+                self.assertTrue(restored._protected)
+                self.assertEqual(restored.get_path("file.txt").read_text(), "content")
+                del restored
+                self.assertTrue(self.directory.file_exists("file.txt"))
 
     def test_create_subdirectory(self):
         _ = self.directory.create_subdirectory("another_test")
