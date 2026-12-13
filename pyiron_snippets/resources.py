@@ -9,7 +9,7 @@ import os.path
 import re
 import warnings
 from abc import ABC, abstractmethod
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from fnmatch import fnmatch
 from glob import glob
 from typing import Any, Self
@@ -133,11 +133,16 @@ class ResolverChain(AbstractResolver):
 
     __slots__ = ("_resolvers",)
 
-    def __init__(self, *resolvers):
+    def __init__(self, *resolvers: AbstractResolver):
         """
         Args:
             *resolvers (:class:`.AbstractResolver`): sub resolvers to use
         """
+        for resolver in resolvers:
+            if not isinstance(resolver, AbstractResolver):
+                raise TypeError(
+                    f"resolvers must be AbstractResolver instances, not {type(resolver).__name__}!"
+                )
         self._resolvers = resolvers
 
     def _search(self, name):
@@ -160,7 +165,7 @@ class ResourceResolver(AbstractResolver):
     Search results can be restricted by passing a (list of) globs.  If a list is given, entries matching at least one of
     them are returned.
 
-    >>> res = ResourceResolver(..., "lammps")
+    >>> res = ResourceResolver(..., "lammps")  # doctest: +SKIP
     >>> res.list() # doctest: +SKIP
     [
         "bin",
@@ -171,13 +176,40 @@ class ResourceResolver(AbstractResolver):
 
     __slots__ = "_resource_paths", "_module", "_subdirs"
 
-    def __init__(self, resource_paths, module, *subdirs):
+    def __init__(
+        self,
+        resource_paths: Iterable[str | os.PathLike[str]],
+        module: str | os.PathLike[str],
+        *subdirs: str | os.PathLike[str],
+    ):
         """
         Args:
-            resource_paths (list of str): base paths for resource locations
-            module (str): name of the module
-            *subdirs (str): additional sub directories to descend into
+            resource_paths (iterable of str or os.PathLike): base paths for resource locations
+            module (str or os.PathLike): name of the module
+            *subdirs (str or os.PathLike): additional sub directories to descend into
         """
+        if isinstance(resource_paths, (str, bytes, os.PathLike)) or not isinstance(
+            resource_paths, Iterable
+        ):
+            raise TypeError(
+                f"resource_paths must be an iterable of paths, not {type(resource_paths).__name__}!"
+            )
+        if not isinstance(resource_paths, Sequence):
+            resource_paths = tuple(resource_paths)
+        for path in resource_paths:
+            if not isinstance(path, (str, os.PathLike)):
+                raise TypeError(
+                    f"Each entry in resource_paths must be a path (str or os.PathLike), not {type(path).__name__}!"
+                )
+        if not isinstance(module, (str, os.PathLike)):
+            raise TypeError(
+                f"module must be a path (str or os.PathLike), not {type(module).__name__}!"
+            )
+        for subdir in subdirs:
+            if not isinstance(subdir, (str, os.PathLike)):
+                raise TypeError(
+                    f"Each subdir must be a path (str or os.PathLike), not {type(subdir).__name__}!"
+                )
         self._resource_paths = resource_paths
         self._module = module
         self._subdirs = subdirs
@@ -210,7 +242,7 @@ class ExecutableResolver(AbstractResolver):
     Except on windows results are filtered to make sure all returned scripts have the executable bit set.
     When the bit is not set, a warning is printed.
 
-    >>> exe = ExecutableResolver(..., "lammps")
+    >>> exe = ExecutableResolver(..., "lammps")  # doctest: +SKIP
     >>> exe.list() # doctest: +SKIP
     [
         ('v1', '/my/resources/lammps/bin/run_lammps_v1.sh),
@@ -228,18 +260,30 @@ class ExecutableResolver(AbstractResolver):
 
     __slots__ = "_regex", "_resolver"
 
-    def __init__(self, resource_paths, code, module=None, suffix=EXE_SUFFIX):
+    def __init__(
+        self,
+        resource_paths: Iterable[str | os.PathLike[str]],
+        code: str,
+        module: str | None = None,
+        suffix: str | None = EXE_SUFFIX,
+    ):
         """
         Args:
-            resource_paths (list of str): base paths for resource locations
+            resource_paths (iterable of str or os.PathLike): base paths for resource locations
             code (str): name of the simulation code
             module (str): name of the module the code is part of, same as `code` by default
             suffix (str, optional): file ending; if `None`, 'bat' on Windows 'sh' elsewhere
         """
+        if not isinstance(code, str):
+            raise TypeError(f"code must be str, not {type(code).__name__}!")
         if suffix is None:
             suffix = EXE_SUFFIX
+        elif not isinstance(suffix, str):
+            raise TypeError(f"suffix must be str or None, not {type(suffix).__name__}!")
         if module is None:
             module = code
+        elif not isinstance(module, str):
+            raise TypeError(f"module must be str or None, not {type(module).__name__}!")
         self._regex = re.compile(f"run_{code}_(.*)\\.{suffix}$")
         self._glob = f"run_{code}_*.{suffix}"
         self._resolver = ResourceResolver(
