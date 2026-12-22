@@ -64,6 +64,28 @@ class TestImportAlarm(unittest.TestCase):
         ):
             add_three(0)
 
+    def test_target_available(self):
+        self.assertTrue(ImportAlarm().target_available)
+        self.assertFalse(ImportAlarm().target_unavailable)
+        self.assertFalse(ImportAlarm("missing").target_available)
+        self.assertTrue(ImportAlarm("missing").target_unavailable)
+
+        with ImportAlarm("Working import") as alarm_working:
+            pass
+        self.assertTrue(alarm_working.target_available)
+        self.assertFalse(alarm_working.target_unavailable)
+
+        with ImportAlarm("Broken import") as alarm_broken:
+            raise ImportError("not available")
+        self.assertFalse(alarm_broken.target_available)
+        self.assertTrue(alarm_broken.target_unavailable)
+
+        # The import outcome is tracked even when no message is given
+        with ImportAlarm() as silent_broken:
+            raise ImportError("not available")
+        self.assertFalse(silent_broken.target_available)
+        self.assertTrue(silent_broken.target_unavailable)
+
     def test_scope(self):
         with (
             self.assertRaises(
