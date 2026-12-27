@@ -1,9 +1,11 @@
 import os
 import os.path
 import unittest
+from pathlib import Path
 
 from pyiron_snippets.resources import (
     ExecutableResolver,
+    ResolverChain,
     ResolverWarning,
     ResourceNotFound,
     ResourceResolver,
@@ -152,6 +154,60 @@ class TestResolvers(unittest.TestCase):
             expected_results,
             "Search with multiple glob patterns does not return all resources!",
         )
+
+    def test_resolver_type_checking(self):
+        """Resolvers should reject single paths and invalid argument types."""
+        with self.assertRaisesRegex(TypeError, "Wrap a single path in a list"):
+            ResourceResolver(self.res1, "module1")
+        with self.assertRaisesRegex(TypeError, "Wrap a single path in a list"):
+            ResourceResolver(Path(self.res1), "module1")
+        with self.assertRaises(TypeError):
+            ResourceResolver(123, "module1")
+        with self.assertRaises(TypeError):
+            ResourceResolver(b"path", "module1")
+        with self.assertRaises(TypeError):
+            ResourceResolver([123], "module1")
+        with self.assertRaises(TypeError):
+            ResourceResolver([self.res1], 123)
+        with self.assertRaises(TypeError):
+            ResourceResolver([self.res1], "module1", 123)
+
+        with self.assertRaisesRegex(TypeError, "Wrap a single path in a list"):
+            ExecutableResolver(self.res1, "code1")
+        with self.assertRaisesRegex(TypeError, "Wrap a single path in a list"):
+            ExecutableResolver(Path(self.res1), "code1")
+        with self.assertRaises(TypeError):
+            ExecutableResolver([self.res1], 123)
+        with self.assertRaises(TypeError):
+            ExecutableResolver([self.res1], "code1", module=123)
+        with self.assertRaises(TypeError):
+            ExecutableResolver([self.res1], "code1", suffix=123)
+
+        with self.assertRaises(TypeError):
+            ResolverChain(ResourceResolver([self.res1], "module1"), "not-a-resolver")
+
+        # Valid PathLike and generator inputs should still work
+        gen_res = ResourceResolver((Path(p) for p in [self.res1]), "module1")
+        self.assertEqual(len(gen_res.list()), 2)
+        # Re-iterating a resolver initialized from a generator must still yield results
+        self.assertEqual(len(gen_res.list()), 2)
+
+        # Mutating the input list after construction must not affect the resolver
+        paths = [self.res1]
+        list_res = ResourceResolver(paths, "module1")
+        paths.append(123)
+        self.assertEqual(list_res._resource_paths, (self.res1,))
+        self.assertEqual(len(list_res.list()), 2)
+
+        # ExecutableResolver should accept PathLike module
+        exe_path_module = ExecutableResolver(
+            [self.res1], "code2", module=Path("module1")
+        )
+        self.assertEqual(
+            exe_path_module.list(),
+            ExecutableResolver([self.res1], "code2", module="module1").list(),
+        )
+        self.assertEqual(len(exe_path_module.list()), 2)
 
 
 if __name__ == "__main__":
